@@ -1,4 +1,5 @@
--- // UI Library - Full Source Code \\
+-- // Wandsworth UI Library - Complete Source Code \\
+-- // All Components: Toggle, Slider, Dropdown, Keybind, Colorpicker, Button, Label \\
 
 local Library = {}
 
@@ -8,10 +9,8 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
-local TextService = game:GetService("TextService")
 
 local LocalPlayer = Players.LocalPlayer
-local Mouse = LocalPlayer:GetMouse()
 
 -- Utility Functions
 local function Create(className, properties)
@@ -35,7 +34,7 @@ local function Tween(object, time, properties)
     return tween
 end
 
--- Theme (from your design)
+-- Theme Colors (from your design)
 local Theme = {
     Accent = Color3.fromRGB(243, 137, 184),
     Background = Color3.fromRGB(49, 53, 71),
@@ -44,8 +43,10 @@ local Theme = {
     GrayText = Color3.fromRGB(101, 107, 129),
     Separator = Color3.fromRGB(62, 69, 91),
     Button = Color3.fromRGB(64, 65, 79),
+    ButtonHover = Color3.fromRGB(52, 56, 75),
     White = Color3.fromRGB(255, 255, 255),
     ToggleKnob = Color3.fromRGB(241, 243, 246),
+    ScrollBar = Color3.fromRGB(255, 147, 196),
 }
 
 local Flags = {}
@@ -58,6 +59,7 @@ function Library:New(options)
     lib.SubTitle = options.SubTitle or ""
     lib.Theme = Theme
     lib.Flags = Flags
+    lib.OpenDropdowns = {} -- Track open dropdowns
     
     -- Create ScreenGui
     local ScreenGui = Create("ScreenGui", {
@@ -216,7 +218,7 @@ function Library:New(options)
         Size = UDim2.new(0, 390, 0, 380),
         Position = UDim2.new(0.325, 200, 0.363, 55),
         ScrollBarThickness = 2,
-        ScrollBarImageColor3 = Color3.fromRGB(255, 147, 196),
+        ScrollBarImageColor3 = Theme.ScrollBar,
         ScrollBarImageTransparency = 0.8,
         VerticalScrollBarInset = Enum.ScrollBarInset.Always,
         CanvasSize = UDim2.new(0, 0, 0, 0),
@@ -245,6 +247,31 @@ function Library:New(options)
             })
         }
     })
+    
+    -- Close all dropdowns when clicking elsewhere
+    UserInputService.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            for _, dropdown in pairs(lib.OpenDropdowns) do
+                if dropdown.List.Visible then
+                    local mousePos = UserInputService:GetMouseLocation()
+                    local dropdownPos = dropdown.Button.AbsolutePosition
+                    local dropdownSize = dropdown.Button.AbsoluteSize
+                    local listPos = dropdown.List.AbsolutePosition
+                    local listSize = dropdown.List.AbsoluteSize
+                    
+                    -- Check if click is outside both the button and list
+                    if not (
+                        (mousePos.X >= dropdownPos.X and mousePos.X <= dropdownPos.X + dropdownSize.X and
+                         mousePos.Y >= dropdownPos.Y and mousePos.Y <= dropdownPos.Y + dropdownSize.Y) or
+                        (mousePos.X >= listPos.X and mousePos.X <= listPos.X + listSize.X and
+                         mousePos.Y >= listPos.Y and mousePos.Y <= listPos.Y + listSize.Y)
+                    ) then
+                        dropdown:Close()
+                    end
+                end
+            end
+        end
+    end)
     
     -- Tab Management
     local Tabs = {}
@@ -416,7 +443,7 @@ function Library:New(options)
             })
             
             -- Section Title
-            local sectionTitle = Create("TextLabel", {
+            Create("TextLabel", {
                 Parent = sectionContent,
                 Name = "SectionTitle",
                 Text = sectionName,
@@ -441,7 +468,9 @@ function Library:New(options)
                 LayoutOrder = 2
             })
             
-            -- AddToggle function
+            -- =============================================
+            -- ADD TOGGLE
+            -- =============================================
             function section:AddToggle(toggleOptions)
                 local options = toggleOptions or {}
                 local name = options.Name or "Toggle"
@@ -463,7 +492,7 @@ function Library:New(options)
                     Name = "Toggle_" .. name,
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
-                    Size = UDim2.new(1, 0, 0, 40),
+                    Size = UDim2.new(1, 0, 0, 50),
                     LayoutOrder = 3
                 })
                 
@@ -512,8 +541,8 @@ function Library:New(options)
                     Name = "ToggleButton",
                     BackgroundColor3 = toggle.State and Theme.Accent or Color3.fromRGB(64, 65, 79),
                     BorderSizePixel = 0,
-                    Size = UDim2.new(0, 60, 0, 25),
-                    Position = UDim2.new(1, -70, 0.5, 0),
+                    Size = UDim2.new(0.2, 0, 0, 25),
+                    Position = UDim2.new(1, -80, 0.5, 0),
                     AnchorPoint = Vector2.new(0, 0.5),
                     Children = {
                         Create("UICorner", {
@@ -576,7 +605,9 @@ function Library:New(options)
                 return toggle
             end
             
-            -- AddSlider function
+            -- =============================================
+            -- ADD SLIDER (Draggable Knot, Clamped)
+            -- =============================================
             function section:AddSlider(sliderOptions)
                 local options = sliderOptions or {}
                 local name = options.Name or "Slider"
@@ -588,12 +619,13 @@ function Library:New(options)
                 local float = options.Float or 0
                 
                 local slider = {}
-                slider.Value = default
+                slider.Value = math.clamp(default, min, max)
+                slider.Min = min
+                slider.Max = max
                 
                 -- Load saved state
                 if saveAs and Flags[saveAs] ~= nil then
                     slider.Value = Flags[saveAs]
-                    default = slider.Value
                 end
                 
                 -- Slider Container
@@ -610,7 +642,7 @@ function Library:New(options)
                 local sliderTitle = Create("TextLabel", {
                     Parent = sliderHolder,
                     Name = "SliderTitle",
-                    Text = name .. ": " .. tostring(default),
+                    Text = name .. ": " .. tostring(slider.Value),
                     TextColor3 = Theme.LightText,
                     TextSize = 14,
                     TextXAlignment = Enum.TextXAlignment.Left,
@@ -622,36 +654,29 @@ function Library:New(options)
                     Position = UDim2.new(0, 0, 0, 0)
                 })
                 
-                -- Slider Background
+                -- Slider Background (the track)
                 local sliderBg = Create("Frame", {
                     Parent = sliderHolder,
                     Name = "SliderBackground",
                     BackgroundColor3 = Color3.fromRGB(64, 65, 79),
                     BorderSizePixel = 0,
-                    Size = UDim2.new(1, 0, 0, 20),
-                    Position = UDim2.new(0, 0, 0, 30),
+                    Size = UDim2.new(1, 0, 0, 6),
+                    Position = UDim2.new(0, 0, 0, 32),
                     Children = {
                         Create("UICorner", {
                             CornerRadius = UDim.new(0, 25)
-                        }),
-                        Create("UIStroke", {
-                            Transparency = 0.93,
-                            Thickness = 2.5
-                        }),
-                        Create("UIStroke", {
-                            Transparency = 0.94,
-                            Thickness = 4.6
                         })
                     }
                 })
                 
-                -- Slider Fill
+                -- Slider Fill (the filled portion)
+                local sliderFillPercent = (slider.Value - min) / (max - min)
                 local sliderFill = Create("Frame", {
                     Parent = sliderBg,
                     Name = "SliderFill",
                     BackgroundColor3 = Theme.Accent,
                     BorderSizePixel = 0,
-                    Size = UDim2.new((default - min) / (max - min), 0, 1, 0),
+                    Size = UDim2.new(sliderFillPercent, 0, 1, 0),
                     Children = {
                         Create("UICorner", {
                             CornerRadius = UDim.new(0, 25)
@@ -659,14 +684,15 @@ function Library:New(options)
                     }
                 })
                 
-                -- Slider Knot
+                -- Slider Knot (draggable handle)
                 local sliderKnot = Create("Frame", {
                     Parent = sliderFill,
-                    Name = "Knot",
+                    Name = "SliderKnot",
                     BackgroundColor3 = Theme.Accent,
                     BorderSizePixel = 0,
                     Size = UDim2.new(0, 16, 0, 16),
-                    Position = UDim2.new(1, -15, 0, 0),
+                    Position = UDim2.new(1, -8, 0, -5),
+                    AnchorPoint = Vector2.new(0.5, 0.5),
                     Children = {
                         Create("UICorner", {
                             CornerRadius = UDim.new(0, 100)
@@ -678,20 +704,16 @@ function Library:New(options)
                     }
                 })
                 
-                -- Slider dragging logic
-                local function updateSlider(input)
-                    local mousePos = UserInputService:GetMouseLocation()
-                    local relativeX = math.clamp(mousePos.X - sliderBg.AbsolutePosition.X, 0, sliderBg.AbsoluteSize.X)
-                    local percent = relativeX / sliderBg.AbsoluteSize.X
-                    local value = min + (max - min) * percent
+                -- Update function
+                local function updateSliderValue(value)
+                    local clampedValue = math.clamp(value, min, max)
                     
                     if float > 0 then
-                        value = math.round(value / float) * float
-                    else
-                        value = math.floor(value)
+                        clampedValue = math.round(clampedValue / float) * float
                     end
                     
-                    slider.Value = math.clamp(value, min, max)
+                    slider.Value = clampedValue
+                    local percent = (clampedValue - min) / (max - min)
                     sliderFill.Size = UDim2.new(percent, 0, 1, 0)
                     sliderTitle.Text = name .. ": " .. tostring(slider.Value)
                     
@@ -702,52 +724,63 @@ function Library:New(options)
                     callback(slider.Value)
                 end
                 
-                -- Input handlers
-                sliderBg.InputBegan:Connect(function(input)
+                -- Dragging logic
+                local dragging = false
+                
+                sliderKnot.InputBegan:Connect(function(input)
                     if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                        updateSlider()
-                        
-                        local connection
-                        connection = RunService.RenderStepped:Connect(function()
-                            if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
-                                updateSlider()
-                            else
-                                connection:Disconnect()
-                            end
-                        end)
+                        dragging = true
                     end
                 end)
                 
-                sliderFill.InputBegan:Connect(function(input)
+                sliderBg.InputBegan:Connect(function(input)
                     if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                        updateSlider()
-                        
-                        local connection
-                        connection = RunService.RenderStepped:Connect(function()
-                            if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
-                                updateSlider()
-                            else
-                                connection:Disconnect()
-                            end
-                        end)
+                        dragging = true
+                        -- Update immediately on click
+                        local mousePos = UserInputService:GetMouseLocation()
+                        local relativeX = mousePos.X - sliderBg.AbsolutePosition.X
+                        local percent = math.clamp(relativeX / sliderBg.AbsoluteSize.X, 0, 1)
+                        local value = min + (max - min) * percent
+                        updateSliderValue(value)
                     end
                 end)
+                
+                UserInputService.InputChanged:Connect(function(input)
+                    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+                        local mousePos = UserInputService:GetMouseLocation()
+                        local relativeX = mousePos.X - sliderBg.AbsolutePosition.X
+                        local percent = math.clamp(relativeX / sliderBg.AbsoluteSize.X, 0, 1)
+                        local value = min + (max - min) * percent
+                        updateSliderValue(value)
+                    end
+                end)
+                
+                UserInputService.InputEnded:Connect(function(input)
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                        dragging = false
+                    end
+                end)
+                
+                -- Initialize
+                updateSliderValue(slider.Value)
                 
                 return slider
             end
             
-            -- AddDropdown function
+            -- =============================================
+            -- ADD DROPDOWN (Smooth Tween, Animated List)
+            -- =============================================
             function section:AddDropdown(dropdownOptions)
                 local options = dropdownOptions or {}
                 local name = options.Name or "Dropdown"
                 local values = options.Values or {}
-                local default = options.Default or (values[1] or "None")
+                local default = options.Default or (values[1] or "-")
                 local multi = options.Multi or false
                 local callback = options.Callback or function() end
                 local saveAs = options.SaveAs
                 
                 local dropdown = {}
-                dropdown.Values = {}
+                dropdown.Values = values
                 dropdown.Selected = multi and {} or default
                 
                 -- Load saved state
@@ -765,9 +798,32 @@ function Library:New(options)
                     LayoutOrder = 5
                 })
                 
+                -- Dropdown Background
+                local dropdownBg = Create("Frame", {
+                    Parent = dropdownHolder,
+                    Name = "DropdownBackground",
+                    BackgroundColor3 = Theme.DarkBackground,
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(1, -20, 0, 40),
+                    Position = UDim2.new(0, 10, 0, 7),
+                    Children = {
+                        Create("UICorner", {
+                            CornerRadius = UDim.new(0, 25)
+                        }),
+                        Create("UIStroke", {
+                            Transparency = 0.93,
+                            Thickness = 2.5
+                        }),
+                        Create("UIStroke", {
+                            Transparency = 0.94,
+                            Thickness = 4.6
+                        })
+                    }
+                })
+                
                 -- Dropdown Title
                 Create("TextLabel", {
-                    Parent = dropdownHolder,
+                    Parent = dropdownBg,
                     Name = "DropdownTitle",
                     Text = name,
                     TextColor3 = Theme.LightText,
@@ -777,18 +833,20 @@ function Library:New(options)
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
                     TextStrokeTransparency = 0.9,
-                    Size = UDim2.new(1, 0, 0, 20),
-                    Position = UDim2.new(0, 0, 0, 0)
+                    Position = UDim2.new(0, 10, 0.5, 0),
+                    AnchorPoint = Vector2.new(0, 0.5)
                 })
                 
-                -- Dropdown Button
+                -- Dropdown Button (the clickable part)
                 local dropdownButton = Create("Frame", {
-                    Parent = dropdownHolder,
+                    Parent = dropdownBg,
                     Name = "DropdownButton",
                     BackgroundColor3 = Color3.fromRGB(64, 65, 79),
                     BorderSizePixel = 0,
-                    Size = UDim2.new(1, 0, 0, 25),
-                    Position = UDim2.new(0, 0, 0, 25),
+                    Size = UDim2.new(0.386, 0, 0, 30),
+                    Position = UDim2.new(1, -130, 0.5, 0),
+                    AnchorPoint = Vector2.new(0, 0.5),
+                    ClipsDescendants = false,
                     Children = {
                         Create("UICorner", {
                             CornerRadius = UDim.new(0, 25)
@@ -808,7 +866,7 @@ function Library:New(options)
                 local dropdownText = Create("TextLabel", {
                     Parent = dropdownButton,
                     Name = "DropdownMode",
-                    Text = multi and table.concat(dropdown.Selected, ", ") or tostring(dropdown.Selected),
+                    Text = multi and (#dropdown.Selected > 0 and table.concat(dropdown.Selected, ", ") or "-") or tostring(dropdown.Selected),
                     TextColor3 = Theme.LightText,
                     TextSize = 12,
                     TextXAlignment = Enum.TextXAlignment.Left,
@@ -816,12 +874,12 @@ function Library:New(options)
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
                     TextStrokeTransparency = 0.9,
-                    Position = UDim2.new(0, 10, 0.5, 0),
-                    AnchorPoint = Vector2.new(0, 0.5),
-                    Size = UDim2.new(1, -20, 1, 0)
+                    Position = UDim2.new(0, 8, 0, 0),
+                    Size = UDim2.new(1, -20, 1, 0),
+                    TextTruncate = Enum.TextTruncate.AtEnd
                 })
                 
-                -- Dropdown List
+                -- Dropdown List (the expanded list)
                 local dropdownList = Create("Frame", {
                     Parent = dropdownButton,
                     Name = "DropdownList",
@@ -834,84 +892,141 @@ function Library:New(options)
                     ZIndex = 10,
                     Children = {
                         Create("UICorner", {
-                            CornerRadius = UDim.new(0, 10)
+                            CornerRadius = UDim.new(0, 15)
                         }),
                         Create("UIStroke", {
                             Transparency = 0.93,
                             Thickness = 2.5
                         }),
+                        Create("UIStroke", {
+                            Transparency = 0.94,
+                            Thickness = 4.6
+                        }),
                         Create("UIListLayout", {
                             SortOrder = Enum.SortOrder.LayoutOrder
+                        }),
+                        Create("UIPadding", {
+                            PaddingTop = UDim.new(0, 3),
+                            PaddingBottom = UDim.new(0, 3)
                         })
                     }
                 })
                 
-                -- Populate dropdown
-                for _, value in ipairs(values) do
-                    local optionButton = Create("TextButton", {
-                        Parent = dropdownList,
-                        Text = "",
-                        BackgroundColor3 = Theme.DarkBackground,
-                        BorderSizePixel = 0,
-                        Size = UDim2.new(1, 0, 0, 25),
-                        ZIndex = 10,
-                        AutoButtonColor = false
-                    })
+                -- Populate dropdown list
+                local function populateList()
+                    -- Clear existing
+                    for _, child in pairs(dropdownList:GetChildren()) do
+                        if child:IsA("TextButton") then
+                            child:Destroy()
+                        end
+                    end
                     
-                    Create("TextLabel", {
-                        Parent = optionButton,
-                        Text = value,
-                        TextColor3 = Theme.LightText,
-                        TextSize = 12,
-                        TextXAlignment = Enum.TextXAlignment.Left,
-                        FontFace = Font.new("rbxasset://fonts/families/JosefinSans.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
-                        BackgroundTransparency = 1,
-                        BorderSizePixel = 0,
-                        Position = UDim2.new(0, 10, 0, 0),
-                        Size = UDim2.new(1, -10, 1, 0)
-                    })
-                    
-                    optionButton.MouseButton1Click:Connect(function()
-                        if multi then
-                            local index = table.find(dropdown.Selected, value)
-                            if index then
-                                table.remove(dropdown.Selected, index)
+                    -- Add options
+                    for _, value in ipairs(values) do
+                        local optionButton = Create("TextButton", {
+                            Parent = dropdownList,
+                            Text = "",
+                            BackgroundColor3 = Theme.DarkBackground,
+                            BorderSizePixel = 0,
+                            Size = UDim2.new(1, 0, 0, 25),
+                            ZIndex = 10,
+                            AutoButtonColor = false
+                        })
+                        
+                        -- Highlight if selected
+                        local isSelected = multi and table.find(dropdown.Selected, value) or (dropdown.Selected == value)
+                        
+                        Create("TextLabel", {
+                            Parent = optionButton,
+                            Text = value,
+                            TextColor3 = isSelected and Theme.Accent or Theme.LightText,
+                            TextSize = 12,
+                            TextXAlignment = Enum.TextXAlignment.Left,
+                            FontFace = Font.new("rbxasset://fonts/families/JosefinSans.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                            BackgroundTransparency = 1,
+                            BorderSizePixel = 0,
+                            Position = UDim2.new(0, 10, 0, 0),
+                            Size = UDim2.new(1, -10, 1, 0)
+                        })
+                        
+                        -- Hover effect
+                        optionButton.MouseEnter:Connect(function()
+                            optionButton.BackgroundColor3 = Color3.fromRGB(66, 70, 90)
+                        end)
+                        
+                        optionButton.MouseLeave:Connect(function()
+                            optionButton.BackgroundColor3 = Theme.DarkBackground
+                        end)
+                        
+                        -- Click handler
+                        optionButton.MouseButton1Click:Connect(function()
+                            if multi then
+                                local index = table.find(dropdown.Selected, value)
+                                if index then
+                                    table.remove(dropdown.Selected, index)
+                                else
+                                    table.insert(dropdown.Selected, value)
+                                end
+                                dropdownText.Text = #dropdown.Selected > 0 and table.concat(dropdown.Selected, ", ") or "-"
                             else
-                                table.insert(dropdown.Selected, value)
+                                dropdown.Selected = value
+                                dropdownText.Text = value
+                                dropdown:Close()
                             end
-                            dropdownText.Text = #dropdown.Selected > 0 and table.concat(dropdown.Selected, ", ") or "-"
-                        else
-                            dropdown.Selected = value
-                            dropdownText.Text = value
-                            dropdownList.Visible = false
-                            Tween(dropdownList, 0.1, {Size = UDim2.new(1, 0, 0, 0)})
-                        end
-                        
-                        if saveAs then
-                            Flags[saveAs] = dropdown.Selected
-                        end
-                        
-                        callback(dropdown.Selected)
-                    end)
+                            
+                            if saveAs then
+                                Flags[saveAs] = dropdown.Selected
+                            end
+                            
+                            callback(dropdown.Selected)
+                            populateList() -- Refresh highlights
+                        end)
+                    end
                 end
                 
-                -- Toggle dropdown
+                -- Open/Close functions
+                function dropdown:Open()
+                    -- Close any other open dropdowns
+                    for _, otherDropdown in pairs(lib.OpenDropdowns) do
+                        if otherDropdown ~= dropdown then
+                            otherDropdown:Close()
+                        end
+                    end
+                    
+                    dropdownList.Visible = true
+                    Tween(dropdownList, 0.3, {Size = UDim2.new(1, 0, 0, #values * 25 + 6)})
+                    lib.OpenDropdowns[dropdown] = dropdown
+                end
+                
+                function dropdown:Close()
+                    Tween(dropdownList, 0.2, {Size = UDim2.new(1, 0, 0, 0)})
+                    task.wait(0.2)
+                    dropdownList.Visible = false
+                    lib.OpenDropdowns[dropdown] = nil
+                end
+                
+                -- Toggle dropdown on click
                 dropdownButton.InputBegan:Connect(function(input)
                     if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                        dropdownList.Visible = not dropdownList.Visible
                         if dropdownList.Visible then
-                            Tween(dropdownList, 0.1, {Size = UDim2.new(1, 0, 0, #values * 25)})
+                            dropdown:Close()
                         else
-                            Tween(dropdownList, 0.1, {Size = UDim2.new(1, 0, 0, 0)})
-                            dropdownList.Visible = false
+                            dropdown:Open()
                         end
                     end
                 end)
                 
+                -- Initialize
+                populateList()
+                dropdown.Button = dropdownButton
+                dropdown.List = dropdownList
+                
                 return dropdown
             end
             
-            -- AddButton function
+            -- =============================================
+            -- ADD BUTTON
+            -- =============================================
             function section:AddButton(buttonOptions)
                 local options = buttonOptions or {}
                 local name = options.Name or "Button"
@@ -923,46 +1038,75 @@ function Library:New(options)
                     Name = "Button_" .. name,
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
-                    Size = UDim2.new(1, 0, 0, 35),
-                    LayoutOrder = 6,
+                    Size = UDim2.new(1, 0, 0, 40),
+                    LayoutOrder = 6
+                })
+                
+                -- Button Background with gradient
+                local buttonBg = Create("Frame", {
+                    Parent = buttonHolder,
+                    Name = "ButtonBackground",
+                    BackgroundColor3 = Theme.Accent,
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(1, -20, 0, 40),
+                    Position = UDim2.new(0, 10, 0, 0),
+                    BackgroundTransparency = 0.9,
                     Children = {
-                        Create("Frame", {
-                            Name = "Button",
-                            BackgroundColor3 = Color3.fromRGB(52, 56, 75),
+                        Create("UICorner", {
+                            CornerRadius = UDim.new(0, 25)
+                        }),
+                        Create("UIStroke", {
+                            Transparency = 0.93,
+                            Thickness = 2.5
+                        }),
+                        Create("UIStroke", {
+                            Transparency = 0.94,
+                            Thickness = 4.6
+                        })
+                    }
+                })
+                
+                -- Actual Button
+                local button = Create("Frame", {
+                    Parent = buttonBg,
+                    Name = "Button",
+                    BackgroundColor3 = Theme.ButtonHover,
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(1, -20, 0, 30),
+                    Position = UDim2.new(0, 10, 0, 5),
+                    Children = {
+                        Create("UICorner", {
+                            CornerRadius = UDim.new(0, 25)
+                        }),
+                        Create("UIStroke", {
+                            Transparency = 0.93,
+                            Thickness = 2.5
+                        }),
+                        Create("UIStroke", {
+                            Transparency = 0.94,
+                            Thickness = 4.6
+                        }),
+                        Create("TextLabel", {
+                            Name = "ButtonTitle",
+                            Text = name,
+                            TextColor3 = Theme.White,
+                            TextSize = 14,
+                            FontFace = Font.new("rbxasset://fonts/families/JosefinSans.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                            BackgroundTransparency = 1,
                             BorderSizePixel = 0,
-                            Size = UDim2.new(1, -20, 0, 30),
-                            Position = UDim2.new(0, 10, 0, 0),
-                            Children = {
-                                Create("UICorner", {
-                                    CornerRadius = UDim.new(0, 25)
-                                }),
-                                Create("UIStroke", {
-                                    Transparency = 0.93,
-                                    Thickness = 2.5
-                                }),
-                                Create("UIStroke", {
-                                    Transparency = 0.94,
-                                    Thickness = 4.6
-                                }),
-                                Create("TextLabel", {
-                                    Name = "ButtonTitle",
-                                    Text = name,
-                                    TextColor3 = Theme.White,
-                                    TextSize = 14,
-                                    FontFace = Font.new("rbxasset://fonts/families/JosefinSans.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
-                                    BackgroundTransparency = 1,
-                                    BorderSizePixel = 0,
-                                    TextStrokeTransparency = 0.9,
-                                    Size = UDim2.new(1, 0, 1, 0)
-                                })
-                            }
+                            TextStrokeTransparency = 0.9,
+                            Size = UDim2.new(1, 0, 1, 0),
+                            ZIndex = 2
                         })
                     }
                 })
                 
                 -- Click handler
-                buttonHolder.Button.InputBegan:Connect(function(input)
+                button.InputBegan:Connect(function(input)
                     if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                        button.BackgroundColor3 = Theme.Accent
+                        task.wait(0.1)
+                        button.BackgroundColor3 = Theme.ButtonHover
                         callback()
                     end
                 end)
@@ -970,7 +1114,9 @@ function Library:New(options)
                 return {}
             end
             
-            -- AddLabel function
+            -- =============================================
+            -- ADD LABEL
+            -- =============================================
             function section:AddLabel(labelOptions)
                 local options = labelOptions or {}
                 local text = options.Text or "Label"
@@ -993,19 +1139,24 @@ function Library:New(options)
                 return {}
             end
             
-            -- AddKeybind function
+            -- =============================================
+            -- ADD KEYBIND (Click to rebind, key detection)
+            -- =============================================
             function section:AddKeybind(keybindOptions)
                 local options = keybindOptions or {}
                 local name = options.Name or "Keybind"
                 local default = options.Default or "E"
+                local mode = options.Mode or "Toggle"
                 local callback = options.Callback or function() end
                 local saveAs = options.SaveAs
                 
                 local keybind = {}
                 keybind.Value = default
-                keybind.Mode = options.Mode or "Toggle"
+                keybind.Mode = mode
                 keybind.Enabled = false
+                keybind.Callback = callback
                 
+                -- Load saved state
                 if saveAs and Flags[saveAs] ~= nil then
                     keybind.Value = Flags[saveAs]
                 end
@@ -1016,7 +1167,7 @@ function Library:New(options)
                     Name = "Keybind_" .. name,
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
-                    Size = UDim2.new(1, 0, 0, 45),
+                    Size = UDim2.new(1, 0, 0, 50),
                     LayoutOrder = 8
                 })
                 
@@ -1027,7 +1178,7 @@ function Library:New(options)
                     BackgroundColor3 = Theme.DarkBackground,
                     BorderSizePixel = 0,
                     Size = UDim2.new(1, -20, 0, 40),
-                    Position = UDim2.new(0, 10, 0, 0),
+                    Position = UDim2.new(0, 10, 0, 7),
                     Children = {
                         Create("UICorner", {
                             CornerRadius = UDim.new(0, 25)
@@ -1059,13 +1210,29 @@ function Library:New(options)
                     AnchorPoint = Vector2.new(0, 0.5)
                 })
                 
+                -- Keybind Subtitle
+                Create("TextLabel", {
+                    Parent = keybindBg,
+                    Name = "KeybindSubTitle",
+                    Text = "Press to rebind",
+                    TextColor3 = Theme.GrayText,
+                    TextSize = 9,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    FontFace = Font.new("rbxasset://fonts/families/JosefinSans.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal),
+                    BackgroundTransparency = 1,
+                    BorderSizePixel = 0,
+                    TextStrokeTransparency = 0.9,
+                    Position = UDim2.new(0, 10, 0.5, 12),
+                    AnchorPoint = Vector2.new(0, 0.5)
+                })
+                
                 -- Keybind Button
                 local keybindButton = Create("Frame", {
                     Parent = keybindBg,
                     Name = "Keybind",
                     BackgroundColor3 = Color3.fromRGB(64, 65, 79),
                     BorderSizePixel = 0,
-                    Size = UDim2.new(0, 60, 0, 25),
+                    Size = UDim2.new(0, 60, 0, 30),
                     Position = UDim2.new(1, -70, 0.5, 0),
                     AnchorPoint = Vector2.new(0, 0.5),
                     Children = {
@@ -1104,16 +1271,25 @@ function Library:New(options)
                     end
                 end
                 
-                -- Click to rebind
+                -- Rebinding logic
+                local isRebinding = false
+                
                 keybindButton.InputBegan:Connect(function(input)
-                    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                    if input.UserInputType == Enum.UserInputType.MouseButton1 and not isRebinding then
+                        isRebinding = true
                         keybindButton.KeybindLabel.Text = "..."
                         
                         local connection
                         connection = UserInputService.InputBegan:Connect(function(input)
-                            local key
+                            local key = nil
+                            
                             if input.UserInputType == Enum.UserInputType.Keyboard then
                                 key = input.KeyCode.Name
+                                if key == "Escape" then
+                                    key = keybind.Value -- Keep old value
+                                elseif key == "Backspace" then
+                                    key = "None"
+                                end
                             elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
                                 key = "MB1"
                             elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
@@ -1125,41 +1301,58 @@ function Library:New(options)
                             if key then
                                 keybind:Set(key)
                                 connection:Disconnect()
+                                isRebinding = false
                             end
                         end)
                     end
                 end)
                 
-                -- Key press handling
+                -- Key press handling for triggering
                 UserInputService.InputBegan:Connect(function(input, gameProcessed)
                     if gameProcessed then return end
+                    if isRebinding then return end
                     
-                    local key = input.KeyCode.Name
-                    if input.UserInputType == Enum.UserInputType.MouseButton1 then key = "MB1"
-                    elseif input.UserInputType == Enum.UserInputType.MouseButton2 then key = "MB2"
-                    elseif input.UserInputType == Enum.UserInputType.MouseButton3 then key = "MB3" end
+                    local pressedKey = nil
                     
-                    if key and key == keybind.Value then
+                    if input.UserInputType == Enum.UserInputType.Keyboard then
+                        pressedKey = input.KeyCode.Name
+                    elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+                        pressedKey = "MB1"
+                    elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+                        pressedKey = "MB2"
+                    elseif input.UserInputType == Enum.UserInputType.MouseButton3 then
+                        pressedKey = "MB3"
+                    end
+                    
+                    if pressedKey and pressedKey == keybind.Value then
                         if keybind.Mode == "Toggle" then
                             keybind.Enabled = not keybind.Enabled
                             callback(keybind.Enabled)
                         elseif keybind.Mode == "Hold" then
                             keybind.Enabled = true
                             callback(true)
-                            
-                            local connection
-                            connection = UserInputService.InputEnded:Connect(function(input2)
-                                local key2 = input2.KeyCode.Name
-                                if input2.UserInputType == Enum.UserInputType.MouseButton1 then key2 = "MB1"
-                                elseif input2.UserInputType == Enum.UserInputType.MouseButton2 then key2 = "MB2"
-                                elseif input2.UserInputType == Enum.UserInputType.MouseButton3 then key2 = "MB3" end
-                                
-                                if key2 == key then
-                                    keybind.Enabled = false
-                                    callback(false)
-                                    connection:Disconnect()
-                                end
-                            end)
+                        end
+                    end
+                end)
+                
+                -- Handle Hold mode release
+                UserInputService.InputEnded:Connect(function(input)
+                    if keybind.Mode == "Hold" and keybind.Enabled then
+                        local releasedKey = nil
+                        
+                        if input.UserInputType == Enum.UserInputType.Keyboard then
+                            releasedKey = input.KeyCode.Name
+                        elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+                            releasedKey = "MB1"
+                        elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+                            releasedKey = "MB2"
+                        elseif input.UserInputType == Enum.UserInputType.MouseButton3 then
+                            releasedKey = "MB3"
+                        end
+                        
+                        if releasedKey and releasedKey == keybind.Value then
+                            keybind.Enabled = false
+                            callback(false)
                         end
                     end
                 end)
@@ -1167,7 +1360,9 @@ function Library:New(options)
                 return keybind
             end
             
-            -- AddColorpicker function
+            -- =============================================
+            -- ADD COLORPICKER
+            -- =============================================
             function section:AddColorpicker(colorpickerOptions)
                 local options = colorpickerOptions or {}
                 local name = options.Name or "Colorpicker"
@@ -1178,6 +1373,7 @@ function Library:New(options)
                 local colorpicker = {}
                 colorpicker.Color = default
                 
+                -- Load saved state
                 if saveAs and Flags[saveAs] ~= nil then
                     colorpicker.Color = Flags[saveAs]
                 end
@@ -1188,13 +1384,36 @@ function Library:New(options)
                     Name = "Colorpicker_" .. name,
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
-                    Size = UDim2.new(1, 0, 0, 40),
+                    Size = UDim2.new(1, 0, 0, 45),
                     LayoutOrder = 9
+                })
+                
+                -- Colorpicker Background
+                local cpBg = Create("Frame", {
+                    Parent = cpHolder,
+                    Name = "CpBackground",
+                    BackgroundColor3 = Theme.DarkBackground,
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(1, -20, 0, 40),
+                    Position = UDim2.new(0, 10, 0, 0),
+                    Children = {
+                        Create("UICorner", {
+                            CornerRadius = UDim.new(0, 25)
+                        }),
+                        Create("UIStroke", {
+                            Transparency = 0.93,
+                            Thickness = 2.5
+                        }),
+                        Create("UIStroke", {
+                            Transparency = 0.94,
+                            Thickness = 4.6
+                        })
+                    }
                 })
                 
                 -- Colorpicker Title
                 Create("TextLabel", {
-                    Parent = cpHolder,
+                    Parent = cpBg,
                     Name = "CpTitle",
                     Text = name,
                     TextColor3 = Theme.LightText,
@@ -1204,13 +1423,13 @@ function Library:New(options)
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
                     TextStrokeTransparency = 0.9,
-                    Position = UDim2.new(0, 0, 0.5, 0),
+                    Position = UDim2.new(0, 10, 0.5, 0),
                     AnchorPoint = Vector2.new(0, 0.5)
                 })
                 
                 -- Color Button
                 local colorButton = Create("Frame", {
-                    Parent = cpHolder,
+                    Parent = cpBg,
                     Name = "Cp",
                     BackgroundColor3 = colorpicker.Color,
                     BorderSizePixel = 0,
@@ -1232,7 +1451,83 @@ function Library:New(options)
                     }
                 })
                 
-                -- Simple color setting (for full colorpicker, would need more implementation)
+                -- Color palette (lightweight color picker)
+                local colorList = {
+                    Color3.fromRGB(255, 50, 50),    -- Red
+                    Color3.fromRGB(255, 150, 50),   -- Orange
+                    Color3.fromRGB(255, 255, 50),   -- Yellow
+                    Color3.fromRGB(50, 255, 50),    -- Green
+                    Color3.fromRGB(50, 255, 150),   -- Mint
+                    Color3.fromRGB(50, 150, 255),   -- Blue
+                    Color3.fromRGB(150, 50, 255),   -- Purple
+                    Color3.fromRGB(255, 50, 255),   -- Pink
+                    Color3.fromRGB(255, 50, 150),   -- Hot Pink
+                    Color3.fromRGB(255, 255, 255),  -- White
+                    Color3.fromRGB(150, 150, 150),  -- Gray
+                    Color3.fromRGB(50, 50, 50),     -- Dark Gray
+                }
+                
+                -- Color Palette Container (shows when clicking the color button)
+                local palette = Create("Frame", {
+                    Parent = colorButton,
+                    Name = "ColorPalette",
+                    BackgroundColor3 = Theme.DarkBackground,
+                    BorderSizePixel = 0,
+                    Size = UDim2.new(0, 0, 0, 0),
+                    Position = UDim2.new(0, 0, 1, 5),
+                    Visible = false,
+                    ClipsDescendants = true,
+                    ZIndex = 10,
+                    Children = {
+                        Create("UICorner", {
+                            CornerRadius = UDim.new(0, 15)
+                        }),
+                        Create("UIStroke", {
+                            Transparency = 0.93,
+                            Thickness = 2.5
+                        }),
+                        Create("UIGridLayout", {
+                            CellSize = UDim2.new(0, 25, 0, 25),
+                            CellPadding = UDim2.new(0, 5, 0, 5),
+                            SortOrder = Enum.SortOrder.LayoutOrder
+                        }),
+                        Create("UIPadding", {
+                            PaddingTop = UDim.new(0, 8),
+                            PaddingBottom = UDim.new(0, 8),
+                            PaddingLeft = UDim.new(0, 8),
+                            PaddingRight = UDim.new(0, 8)
+                        })
+                    }
+                })
+                
+                -- Populate palette
+                for _, color in ipairs(colorList) do
+                    local colorOption = Create("TextButton", {
+                        Parent = palette,
+                        Text = "",
+                        BackgroundColor3 = color,
+                        BorderSizePixel = 0,
+                        AutoButtonColor = false,
+                        ZIndex = 10,
+                        Children = {
+                            Create("UICorner", {
+                                CornerRadius = UDim.new(0, 4)
+                            }),
+                            Create("UIStroke", {
+                                Transparency = 0.7,
+                                Thickness = 1
+                            })
+                        }
+                    })
+                    
+                    colorOption.MouseButton1Click:Connect(function()
+                        colorpicker:Set(color)
+                        palette.Visible = false
+                        Tween(palette, 0.15, {Size = UDim2.new(0, 0, 0, 0)})
+                    end)
+                end
+                
+                -- Set function
                 function colorpicker:Set(color)
                     self.Color = color
                     colorButton.BackgroundColor3 = color
@@ -1244,35 +1539,32 @@ function Library:New(options)
                     callback(color)
                 end
                 
-                -- Click to cycle through some colors (simple implementation)
-                local colors = {
-                    Color3.fromRGB(255, 0, 0),
-                    Color3.fromRGB(0, 255, 0),
-                    Color3.fromRGB(0, 0, 255),
-                    Color3.fromRGB(255, 255, 0),
-                    Color3.fromRGB(255, 0, 255),
-                    Color3.fromRGB(0, 255, 255),
-                    Color3.fromRGB(255, 255, 255),
-                }
-                local colorIndex = 1
-                
+                -- Toggle palette
                 colorButton.InputBegan:Connect(function(input)
                     if input.UserInputType == Enum.UserInputType.MouseButton1 then
-                        colorIndex = colorIndex % #colors + 1
-                        colorpicker:Set(colors[colorIndex])
+                        local isVisible = palette.Visible
+                        
+                        if isVisible then
+                            Tween(palette, 0.15, {Size = UDim2.new(0, 0, 0, 0)})
+                            task.wait(0.15)
+                            palette.Visible = false
+                        else
+                            palette.Visible = true
+                            Tween(palette, 0.2, {Size = UDim2.new(0, 135, 0, 95)})
+                        end
                     end
                 end)
                 
                 return colorpicker
             end
             
-            -- Store section reference
+            -- Section reference
             table.insert(tab.Sections, section)
             
             return section
         end
         
-        -- Add tab to list
+        -- Tab reference
         table.insert(Tabs, tab)
         
         -- Auto-select first tab
@@ -1283,18 +1575,27 @@ function Library:New(options)
         return tab
     end
     
-    -- Window Dragging
+    -- =============================================
+    -- WINDOW DRAGGING
+    -- =============================================
     local dragging = false
     local dragStart = Vector2.new(0, 0)
     local startPos = MainAccent.Position
+    local dragConnection
     
-    Main.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = true
-            dragStart = input.Position
-            startPos = MainAccent.Position
-        end
-    end)
+    -- Make Title draggable area (also Main for general dragging)
+    local function makeDraggable(frame)
+        frame.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = true
+                dragStart = input.Position
+                startPos = MainAccent.Position
+            end
+        end)
+    end
+    
+    makeDraggable(Title)
+    makeDraggable(Main)
     
     UserInputService.InputChanged:Connect(function(input)
         if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
@@ -1314,7 +1615,9 @@ function Library:New(options)
         end
     end)
     
-    -- Utility Functions
+    -- =============================================
+    -- UTILITY FUNCTIONS
+    -- =============================================
     function lib:GetFlag(flag)
         return Flags[flag]
     end
@@ -1333,6 +1636,21 @@ function Library:New(options)
     
     function lib:Show()
         ScreenGui.Enabled = true
+    end
+    
+    function lib:Toggle()
+        ScreenGui.Enabled = not ScreenGui.Enabled
+    end
+    
+    -- Set title
+    function lib:SetTitle(newTitle)
+        lib.Title = newTitle
+        MainTitle.Text = newTitle
+    end
+    
+    -- Set subtitle
+    function lib:SetSubTitle(newSubTitle)
+        lib.SubTitle = newSubTitle
     end
     
     return lib
